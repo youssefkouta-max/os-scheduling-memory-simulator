@@ -18,8 +18,9 @@ Everything is in **one C file: `simulator.c`**. That file is the only thing we s
 6. [Walking through the sample log](#6-walking-through-the-sample-log)
 7. [Skipped processes (the doctor's clarification)](#7-skipped-processes-the-doctors-clarification)
 8. [Testing](#8-testing)
-9. [Decisions we made where the spec is not explicit](#9-decisions-we-made-where-the-spec-is-not-explicit)
-10. [Submission checklist](#10-submission-checklist)
+9. [Cases we handle](#9-cases-we-handle)
+10. [Decisions we made where the spec is not explicit](#10-decisions-we-made-where-the-spec-is-not-explicit)
+11. [Submission checklist](#11-submission-checklist)
 
 ---
 
@@ -263,22 +264,101 @@ Line-by-line format rules the grader checks: ASCII only; single spaces; no trail
 
 ---
 
-## 9. Decisions we made where the spec is not explicit
+## 9. Cases we handle
 
-These are worth confirming with the TAs:
+Each row is a situation the simulator handles, what it does, and where to find it in `simulator.c`. You can use this list as a test plan too.
 
-- **Rounding of utilization:** we use C's `printf("%.2f")`. A value exactly halfway, such as 21/160 = 13.125%, prints as `13.12`.
-- **Skipped arrival during overhead:** if a better process arrives during the context switch or swap and cannot be loaded, its skipped line is stamped with the first moment it could have preempted, which is 1 unit after execution starts. That is the earliest time it "would have started".
-- **Running process as a victim:** when a process is preempted, it is back in the ready queue, so it can be chosen as the victim to make room for the process that preempted it.
-- **Context switch time of 0:** no context switch line is printed.
+### 9.1 Scheduling
+
+| # | Case | What happens | Where in the code |
+|---|---|---|---|
+| S1 | Two processes have the same burst, remaining time or priority | The one that arrived first is picked | `before()` |
+| S2 | Non-preemptive algorithms (FCFS, SJF, PRIORITY) | The process runs to completion in one execution line. Arrivals meanwhile wait. | `main`, step 6 |
+| S3 | SRT or Preemptive Priority: a better process arrives while one is running | The running process stops at that moment and the new one is dispatched (context switch, swap, map, run) | `main`, SRT/PP loop |
+| S4 | SRT or Preemptive Priority: a process arrives with the **same** remaining time or priority as the running one | No preemption, because the tie goes to the earlier arrival, which is the running one | `before()` |
+| S5 | SRT or Preemptive Priority: a process arrives that is **not** better than the running one | No split: the execution line stays one interval | SRT/PP loop |
+| S6 | SRT or Preemptive Priority: a better process arrives **during** a context switch or swap, or exactly when it ends | The chosen process still runs **1 unit**, then is preempted | SRT/PP loop (it checks only after the first unit) |
+| S7 | RR: a process arrives during the quantum | It joins the back of the queue, ahead of the process whose quantum is running | `rr_admit(now, 1)` after the quantum |
+| S8 | RR: a process arrives during a context switch or swap | It joins the back of the queue as usual | `rr_admit(now, 1)` |
+| S9 | RR: a process arrives **exactly** when a quantum ends | The preempted process goes back in the queue first, and the new arrival goes behind it | `rr_admit(now, 1)` is strict (`<`), and the arrival is added at the next loop start |
+| S10 | RR: the quantum ends and nobody else is waiting | The same process continues: no context switch, but a **new memory map and a new execution line** | The process is put back in the queue and picked again; `last_run == sel` means no switch |
+| S11 | RR: the process finishes before its quantum ends | It runs only its remaining time, then terminates | `min(quantum, remaining)` |
+| S12 | RR: overhead time | It does not use up the quantum | The quantum is counted only in the execution step |
+
+### 9.2 Context switching and idle time
+
+| # | Case | What happens | Where |
+|---|---|---|---|
+| C1 | First dispatch of the whole run | No context switch | `last_run` starts at -1 |
+| C2 | Same process continues (RR alone, or SRT/PP picks the same process again) | No context switch | `last_run != sel` check |
+| C3 | Previous process **terminated**, and a different one is dispatched | Context switch "from" the terminated process. In the sample: `context switch from P3 to P1` | `last_run` keeps the last process that executed |
+| C4 | Nothing is ready (gap between arrivals) | `Ta to Tb: CPU idle, no process ready` until the next arrival | `main`, when `sel < 0` |
+| C5 | After an idle gap, a **different** process than the last one runs | A context switch is still charged | `last_run` is not reset by idle time |
+| C6 | `CONTEXT_SWITCH_TIME = 0` | No context switch line is printed | `cs_time > 0` check |
+| C7 | The first process does not arrive at T0 | The log starts with `T0 to Tx: CPU idle, no process ready` | Same as C4 |
+
+### 9.3 Memory
+
+| # | Case | What happens | Where |
+|---|---|---|---|
+| M1 | Process already in RAM | No swap and no swap time | `plan_load()` returns `LOAD_RESIDENT` |
+| M2 | Empty memory, or a hole that fits | First fit: the lowest hole that fits, with the process at its start. It still costs `ceil(size / rate)`. | `plan_load()` step 1, `do_load()` |
+| M3 | Process fits a hole **exactly** | It is loaded and no hole is left there | `>=` comparison in first fit |
+| M4 | No hole fits, but some resident plus its neighbouring holes is big enough | One victim is swapped out: the smallest, then the most adjacent hole space, then the lowest address. Cost is `ceil((victim + new) / rate)`. | `plan_load()` step 2 |
+| M5 | Victim with a hole on its left | The new process is placed at the start of the merged block, which is the left hole's start (lowest address) | `best_addr = left_bound` |
+| M6 | A victim that is not the smallest has more free space next to it | Still not chosen. Size wins first, as the spec says. | Comparison order in `plan_load()` |
+| M7 | Process terminates next to holes | The holes merge, and the termination line shows the full merged hole | `terminate()` |
+| M8 | Holes in general | Never stored. They are computed from the gaps between processes, so they are always merged. | `residents()`, `print_memory_map()` |
+| M9 | Backing store line | Lists processes that have arrived, are not finished and are not in RAM, in arrival order, or `empty` | `print_memory_map()` |
+| M10 | A swapped-out victim | Goes to the backing store and must be swapped in again (and pay for it) when picked later | `do_load()` sets `start = -1` |
+
+### 9.4 Skipped processes
+
+| # | Case | What happens | Where |
+|---|---|---|---|
+| K1 | The chosen process cannot be loaded at a scheduling decision | `Tt: ... skipped` at the decision time. It keeps its place, and the next candidate is tried. | `choose()` |
+| K2 | Several candidates cannot be loaded at the same decision | Each one gets a skipped line, in the algorithm's order | `choose()` loop |
+| K3 | RR: the process at the front cannot be loaded | Skipped. The next one in the queue is tried, and the skipped one stays at the front. | `choose()`, RR branch |
+| K4 | SRT or Preemptive Priority: a better process **arrives** but cannot be loaded | No preemption and no split. The skipped line is stamped with its arrival time and printed **after** the execution line. | SRT/PP loop, using `skip_pid` and `skip_time` |
+| K5 | Two such arrivals during one execution | Two skipped lines, in time order, after the execution line (as in the doctor's second example) | Same |
+| K6 | A skipped process at a later decision | Considered again. If it still cannot be loaded, a new skipped line is printed with the new decision time. | `choose()` |
+| K7 | Order at the same time T | Termination, then skipped, then context switch, then swap, then map and execution | Natural order of the loop |
+
+### 9.5 Input and output
+
+| # | Case | What happens |
+|---|---|---|
+| I1 | Header line in `processes.txt` | Skipped, because it doesn't parse as 5 fields |
+| I2 | Extra spaces, Windows line endings, or `#` comments in `config.txt` | Accepted |
+| I3 | Algorithm written in lowercase, such as `srt` | Accepted |
+| I4 | Unknown algorithm name, or a missing input file | An error message on screen, and the program exits |
+| I5 | Wrong number of command-line arguments | A usage message, and the program exits |
+| I6 | Output format | ASCII only, single spaces, no trailing spaces or blank lines, and a newline after every line, including the last |
 
 ---
 
-## 10. Submission checklist
+## 10. Decisions we made where the spec is not explicit
+
+The spec and the doctor's clarification don't spell these out, so we chose the behaviour we think is most reasonable. **Confirm them with the TAs if possible.**
+
+| # | Situation | Our choice | Why | The other possible reading |
+|---|---|---|---|---|
+| D1 | Utilization lands exactly halfway, such as 21/160 = 13.125% | Prints `13.12`, using C's `printf("%.2f")` | The official expected logs were most likely made with `printf`, and Python's `round()` gives the same result | Rounding half up would give `13.13` |
+| D2 | A better process arrives **during** the context switch or swap and cannot be loaded | Its skipped line is stamped 1 unit after execution starts | The doctor says the stamp is "the time the process would have started executing", and it cannot preempt before the first unit (rule 4.3) | Stamp it with its arrival time |
+| D3 | The process being preempted could be the only valid victim | It **can** be swapped out to make room for the process that preempted it | Once preempted, it is just a ready process in RAM like any other | Protect the running or preempted process from being a victim |
+| D4 | A process that was skipped earlier and is still waiting, while another process runs | It **cannot** preempt mid-run. Only processes that newly arrive are checked for preemption. It is considered again at the next scheduling decision. | The doctor's clarification talks only about "a newly arriving process that would preempt". Memory does not change while a process runs, and a waiting process never becomes "better" mid-run (priorities are fixed, and the running process's remaining time only shrinks). | Re-check every waiting process every time unit |
+| D5 | Several better processes arrive during the overhead, and only some can be loaded | Preempt after 1 unit. The ones that cannot be loaded get their skipped lines at the new scheduling decision, not after the execution line. | The scheduling decision already reports them; this avoids printing them twice | Print them after the execution line too |
+| D6 | `CONTEXT_SWITCH_TIME = 0` | No context switch line | A line such as `T5 to T5` would be a zero-length interval | Print the zero-length line |
+| D7 | Every ready process is skipped and nothing else will arrive | The loop stops safely instead of running forever | This can't actually happen: a process already in RAM is always loadable, and if RAM is empty every process fits | n/a |
+| D8 | `TIME_QUANTUM` or `SWAP_RATE` is 0 or missing | Treated as 1 | Avoids dividing by zero or running forever on bad input | n/a, since valid input never has this |
+
+---
+
+## 11. Submission checklist
 
 - [ ] Only `simulator.c` in the zip, with the name spelled exactly (lowercase, `.c`)
 - [ ] It compiles with `gcc simulator.c -o simulator` with no errors
 - [ ] The sample log matches exactly
 - [ ] Zip name: `Project_ID1#ID2#ID3#...zip`, with **every** member's correct student ID and no spaces
 - [ ] Submitted before **Thursday, December 17, 2026, 11:59 PM**
-- [ ] Every member can explain any part of the code (sections 4–7 above)
+- [ ] Every member can explain any part of the code (sections 4–10 above)
