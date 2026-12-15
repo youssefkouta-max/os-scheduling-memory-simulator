@@ -1,0 +1,4 @@
+simulator
+simulator.exe
+tests/*/actual_log.txt
+tests/simulator_test

@@ -1,0 +1,55 @@
+T0 to T3: CPU idle, swap in P1 (30 KB) to [48-78]
+T3: Memory map before P1 executes
+    [0-48] OS 48 KB
+    [48-78] P1 30 KB
+    [78-128] Hole 50 KB
+    Backing store: empty
+T3 to T4: P1 executing in [48-78]
+T4 to T5: CPU idle, context switch from P1 to P2
+T5 to T8: CPU idle, swap in P2 (30 KB) to [78-108]
+T8: Memory map before P2 executes
+    [0-48] OS 48 KB
+    [48-78] P1 30 KB
+    [78-108] P2 30 KB
+    [108-128] Hole 20 KB
+    Backing store: empty
+T8 to T9: P2 executing in [78-108]
+T9 to T10: CPU idle, context switch from P2 to P3
+T10 to T12: CPU idle, swap in P3 (20 KB) to [108-128]
+T12: Memory map before P3 executes
+    [0-48] OS 48 KB
+    [48-78] P1 30 KB
+    [78-108] P2 30 KB
+    [108-128] P3 20 KB
+    Backing store: empty
+T12 to T14: P3 executing in [108-128]
+T14: P3 terminated, [108-128] freed, hole is now [108-128]
+T14: P4 cannot be loaded, not enough memory, skipped
+T14 to T15: CPU idle, context switch from P3 to P2
+T15: Memory map before P2 executes
+    [0-48] OS 48 KB
+    [48-78] P1 30 KB
+    [78-108] P2 30 KB
+    [108-128] Hole 20 KB
+    Backing store: P4 60 KB
+T15 to T24: P2 executing in [78-108]
+T24: P2 terminated, [78-108] freed, hole is now [78-128]
+T24 to T25: CPU idle, context switch from P2 to P4
+T25 to T34: CPU idle, swap out P1 (30 KB) from [48-78], swap in P4 (60 KB) to [48-108]
+T34: Memory map before P4 executes
+    [0-48] OS 48 KB
+    [48-108] P4 60 KB
+    [108-128] Hole 20 KB
+    Backing store: P1 30 KB
+T34 to T35: P4 executing in [48-108]
+T35: P4 terminated, [48-108] freed, hole is now [48-128]
+T35 to T36: CPU idle, context switch from P4 to P1
+T36 to T39: CPU idle, swap in P1 (30 KB) to [48-78]
+T39: Memory map before P1 executes
+    [0-48] OS 48 KB
+    [48-78] P1 30 KB
+    [78-128] Hole 50 KB
+    Backing store: empty
+T39 to T58: P1 executing in [48-78]
+T58: P1 terminated, [48-78] freed, hole is now [48-128]
+CPU utilization = 33/58 = 56.90%
