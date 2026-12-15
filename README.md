@@ -240,7 +240,7 @@ If the chosen process cannot be loaded (no hole fits and no single valid victim)
 **Which time `Tt`?**
 
 1. **A process already waiting**, skipped at a normal scheduling decision: `t` is the time of that decision. Example: P1 terminates at T18, P2 is chosen but does not fit, so the log shows the termination line and then `T18: P2 cannot be loaded...`.
-2. **A newly arriving process that would preempt** (SRT or Preemptive Priority), but does not fit: `t` is its **arrival time**. The running process keeps going, its execution line is **not split**, and the skipped line is printed **after** that execution line. One exception: if it arrived **during** a context switch or swap, or exactly when one ended, `t` is **1 unit after execution started**, because rule 4.3 means it could not have taken over any earlier (see decision D2 in section 10). Example:
+2. **A newly arriving process that would preempt** (SRT or Preemptive Priority), but does not fit: `t` is its **arrival time**, except when it arrived during the context switch or swap. Then `t` is **1 unit after execution starts**, because it could not preempt before that (see D2 in section 10). The running process keeps going, its execution line is **not split**, and the skipped line is printed **after** that execution line. One exception: if it arrived **during** a context switch or swap, or exactly when one ended, `t` is **1 unit after execution started**, because rule 4.3 means it could not have taken over any earlier (see decision D2 in section 10). Example:
    ```
    T4 to T12: P1 executing in [48-88]
    T7: P3 cannot be loaded, not enough memory, skipped
