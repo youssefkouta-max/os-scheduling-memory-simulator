@@ -240,7 +240,7 @@ If the chosen process cannot be loaded (no hole fits and no single valid victim)
 **Which time `Tt`?**
 
 1. **A process already waiting**, skipped at a normal scheduling decision: `t` is the time of that decision. Example: P1 terminates at T18, P2 is chosen but does not fit, so the log shows the termination line and then `T18: P2 cannot be loaded...`.
-2. **A newly arriving process that would preempt** (SRT or Preemptive Priority), but does not fit: `t` is its **arrival time**. The running process keeps going, its execution line is **not split**, and the skipped line is printed **after** that execution line. Example:
+2. **A newly arriving process that would preempt** (SRT or Preemptive Priority), but does not fit: `t` is its **arrival time**. The running process keeps going, its execution line is **not split**, and the skipped line is printed **after** that execution line. One exception: if it arrived **during** a context switch or swap, or exactly when one ended, `t` is **1 unit after execution started**, because rule 4.3 means it could not have taken over any earlier (see decision D2 in section 10). Example:
    ```
    T4 to T12: P1 executing in [48-88]
    T7: P3 cannot be loaded, not enough memory, skipped
@@ -252,7 +252,15 @@ In the code, case 1 is handled inside `choose()`. Case 2 is handled in the SRT/P
 
 ## 8. Testing
 
-The course gives only one Round Robin sample, and **each team must test all six algorithms itself**. Ways to test:
+The course gives only one Round Robin sample, and **each team must test all six algorithms itself**.
+
+**Ready-made tests:** the `tests/` folder has 11 test cases covering all six algorithms, the doctor's skipped-process examples and several edge cases. Run them all with:
+
+```bash
+sh tests/run_tests.sh
+```
+
+`tests/README.md` explains what each test checks. Ways to write more tests:
 
 1. **Sample check:** run the sample and `diff` it with the expected log (section 1). It must match exactly.
 2. **Change the algorithm:** edit `ALGORITHM` in `config.txt` and run again. Then check the log by hand, using the rules in section 3.
@@ -319,7 +327,7 @@ Each row is a situation the simulator handles, what it does, and where to find i
 | K1 | The chosen process cannot be loaded at a scheduling decision | `Tt: ... skipped` at the decision time. It keeps its place, and the next candidate is tried. | `choose()` |
 | K2 | Several candidates cannot be loaded at the same decision | Each one gets a skipped line, in the algorithm's order | `choose()` loop |
 | K3 | RR: the process at the front cannot be loaded | Skipped. The next one in the queue is tried, and the skipped one stays at the front. | `choose()`, RR branch |
-| K4 | SRT or Preemptive Priority: a better process **arrives** but cannot be loaded | No preemption and no split. The skipped line is stamped with its arrival time and printed **after** the execution line. | SRT/PP loop, using `skip_pid` and `skip_time` |
+| K4 | SRT or Preemptive Priority: a better process **arrives** but cannot be loaded | No preemption and no split. The skipped line is stamped with its arrival time (or 1 unit after execution started, if it arrived during the overhead; see D2) and printed **after** the execution line. | SRT/PP loop, using `skip_pid` and `skip_time` |
 | K5 | Two such arrivals during one execution | Two skipped lines, in time order, after the execution line (as in the doctor's second example) | Same |
 | K6 | A skipped process at a later decision | Considered again. If it still cannot be loaded, a new skipped line is printed with the new decision time. | `choose()` |
 | K7 | Order at the same time T | Termination, then skipped, then context switch, then swap, then map and execution | Natural order of the loop |

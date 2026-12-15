@@ -67,6 +67,25 @@ static void die(const char *msg, const char *arg) {
     exit(1);
 }
 
+/* malloc/calloc/realloc that stop the program if memory runs out */
+static void *xmalloc(size_t size) {
+    void *p = malloc(size);
+    if (!p) die("out of memory", NULL);
+    return p;
+}
+
+static void *xcalloc(size_t n, size_t size) {
+    void *p = calloc(n, size);
+    if (!p) die("out of memory", NULL);
+    return p;
+}
+
+static void *xrealloc(void *old, size_t size) {
+    void *p = realloc(old, size);
+    if (!p) die("out of memory", NULL);
+    return p;
+}
+
 /* ------------------------------------------------------------------ input */
 
 static int parse_algorithm(const char *v) {
@@ -110,19 +129,19 @@ static void read_processes(const char *path) {
     char line[512], pid[32];
     int a, b, pr, m, cap = 16;
     if (!f) die("cannot open", path);
-    proc = (Process *)malloc(sizeof(Process) * cap);
+    proc = (Process *)xmalloc(sizeof(Process) * cap);
     while (fgets(line, sizeof(line), f)) {
         if (sscanf(line, "%31s %d %d %d %d", pid, &a, &b, &pr, &m) != 5) continue; /* header */
         if (n_proc == cap) {
             cap *= 2;
-            proc = (Process *)realloc(proc, sizeof(Process) * cap);
+            proc = (Process *)xrealloc(proc, sizeof(Process) * cap);
         }
         strcpy(proc[n_proc].pid, pid);
         proc[n_proc].arrival = a;
-        proc[n_proc].burst = b;
+        proc[n_proc].burst = b < 0 ? 0 : b;
         proc[n_proc].priority = pr;
         proc[n_proc].mem = m;
-        proc[n_proc].remaining = b;
+        proc[n_proc].remaining = b < 0 ? 0 : b;
         proc[n_proc].start = -1;
         proc[n_proc].done = 0;
         n_proc++;
@@ -169,7 +188,7 @@ static LoadPlan plan_load(int p) {
         return plan;
     }
 
-    idx = (int *)malloc(sizeof(int) * (n_proc + 1));
+    idx = (int *)xmalloc(sizeof(int) * (n_proc + 1));
     n = residents(idx);
 
     /* 1. first fit in an existing hole */
@@ -239,7 +258,7 @@ static void do_load(int p, LoadPlan plan) {
 }
 
 static void print_memory_map(int p) {
-    int *idx = (int *)malloc(sizeof(int) * (n_proc + 1));
+    int *idx = (int *)xmalloc(sizeof(int) * (n_proc + 1));
     int n = residents(idx), cursor = os_size, any = 0;
 
     fprintf(out, "T%d: Memory map before %s executes\n", now, proc[p].pid);
@@ -336,7 +355,7 @@ static int choose(LoadPlan *plan_out, int *rq_pos) {
         }
         return -1;
     } else {
-        char *tried = (char *)calloc(n_proc + 1, 1);
+        char *tried = (char *)xcalloc(n_proc + 1, 1);
         int chosen = -1;
         for (;;) {
             int c = -1;
@@ -376,9 +395,9 @@ int main(int argc, char **argv) {
     out = fopen(argv[3], "w");
     if (!out) die("cannot open", argv[3]);
 
-    rq = (int *)malloc(sizeof(int) * (n_proc + 1));
-    skip_pid = (int *)malloc(sizeof(int) * (n_proc + 1));
-    skip_time = (int *)malloc(sizeof(int) * (n_proc + 1));
+    rq = (int *)xmalloc(sizeof(int) * (n_proc + 1));
+    skip_pid = (int *)xmalloc(sizeof(int) * (n_proc + 1));
+    skip_time = (int *)xmalloc(sizeof(int) * (n_proc + 1));
 
     while (finished < n_proc) {
         LoadPlan plan = {LOAD_FAIL, -1, -1};
@@ -438,7 +457,7 @@ int main(int argc, char **argv) {
              * during the overhead are only checked after the first unit.
              */
             int checked = decision_time; /* arrivals <= this were already considered */
-            for (;;) {
+            while (proc[sel].remaining > 0) { /* a burst of 0 runs no units */
                 int preempt = 0, first_skip = n_skip;
                 now++;
                 proc[sel].remaining--;
