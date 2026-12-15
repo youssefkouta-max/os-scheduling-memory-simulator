@@ -1,0 +1,18 @@
+T0 to T3: CPU idle, no process ready
+T3 to T4: CPU idle, swap in P1 (10 KB) to [48-58]
+T4: Memory map before P1 executes
+    [0-48] OS 48 KB
+    [48-58] P1 10 KB
+    [58-128] Hole 70 KB
+    Backing store: P2 10 KB
+T4 to T6: P1 executing in [48-58]
+T6: P1 terminated, [48-58] freed, hole is now [48-128]
+T6 to T7: CPU idle, swap in P2 (10 KB) to [48-58]
+T7: Memory map before P2 executes
+    [0-48] OS 48 KB
+    [48-58] P2 10 KB
+    [58-128] Hole 70 KB
+    Backing store: empty
+T7 to T8: P2 executing in [48-58]
+T8: P2 terminated, [48-58] freed, hole is now [48-128]
+CPU utilization = 3/8 = 37.50%
