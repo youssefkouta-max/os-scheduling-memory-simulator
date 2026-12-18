@@ -9,7 +9,8 @@ for d in */; do
     d=${d%/}
     [ -f "$d/expected_log.txt" ] || continue
     ./simulator_test "$d/config.txt" "$d/processes.txt" "$d/actual_log.txt"
-    if cmp -s "$d/actual_log.txt" "$d/expected_log.txt"; then
+    # the simulator always writes LF; git may check expected logs out as CRLF on Windows
+    if tr -d '\r' < "$d/expected_log.txt" | cmp -s - "$d/actual_log.txt"; then
         echo "PASS  $d"
         pass=$((pass + 1))
         rm -f "$d/actual_log.txt"

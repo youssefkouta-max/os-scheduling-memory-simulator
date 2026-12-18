@@ -392,7 +392,7 @@ int main(int argc, char **argv) {
     }
     read_config(argv[1]);
     read_processes(argv[2]);
-    out = fopen(argv[3], "w");
+    out = fopen(argv[3], "wb"); /* binary: "\n" stays LF on every OS */
     if (!out) die("cannot open", argv[3]);
 
     rq = (int *)xmalloc(sizeof(int) * (n_proc + 1));
